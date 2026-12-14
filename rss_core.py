@@ -7,6 +7,19 @@ from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from email.utils import parsedate_to_datetime
 import re
+import threading
+
+
+CACHE_FILE = '.rss_cache.json'
+CACHE_TTL = 3600  # 采集缓存有效期（秒）
+READ_FILE = '.rss_read.json'  # 已读文章链接
+FAILURE_FILE = '.rss_failures.json'  # 采集失败记录（源 -> 错误详情）
+COLLECTION_DAYS = 7  # 采集时间窗（固定保留 7 天，与显示天数无关）
+
+# 部分站点对 python-requests 默认 UA 返回 403/限流，统一用浏览器 UA
+USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+              '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
+HEADERS = {'User-Agent': USER_AGENT}
 
 
 def load_config():
@@ -14,17 +27,12 @@ def load_config():
     config_path = 'config.json'
     default_config = {
         'rss_feeds': [
-            'https://hutusi.com/feed.xml',
-            'https://scarsu.com/rss',
-            'https://www.demochen.com/atom.xml',
-            'https://onojyun.com/feed/',
-            'https://hux6.com/feed/',
-            'https://atjason.com/atom.xml',
-            'https://www.ruanyifeng.com/blog/atom.xml',
+            'https://www.suiyan.cc/feed.xml',
         ],
-        'weeks_limit': 1,
+        'days_limit': 7,
         'max_workers': 5,
-        'request_timeout': 30
+        'request_timeout': 15,
+        'cache_ttl_hours': 1,
     }
     
     if os.path.exists(config_path):
@@ -39,7 +47,9 @@ def load_config():
             print(f"配置文件加载失败: {str(e)}，使用默认配置")
             return default_config
     else:
-        print("配置文件不存在，使用默认配置")
+        # 首次运行：创建 config.json（默认订阅源含作者博客），运行时数据文件按需生成
+        save_config(default_config)
+        print("首次运行：已创建 config.json（含作者订阅源），运行时数据文件将在使用中生成")
         return default_config
 
 
@@ -52,6 +62,103 @@ def save_config(config):
     except Exception as e:
         print(f"保存配置失败: {str(e)}")
         return False
+
+
+def get_cache_info(feeds, cache_ttl=CACHE_TTL):
+    """读取缓存信息；无缓存文件或内容损坏时返回 None
+
+    Returns:
+        dict: articles、fetched_at、expires_at、valid（是否未过期）、
+              matches（订阅源是否与当前配置一致；采集窗口固定 7 天，无需比较天数）
+    """
+    if not os.path.exists(CACHE_FILE):
+        return None
+    try:
+        with open(CACHE_FILE, 'r', encoding='utf-8') as f:
+            cache = json.load(f)
+        fetched_at = datetime.fromisoformat(cache['fetched_at'])
+        expires_at = fetched_at + timedelta(seconds=cache_ttl)
+        return {
+            'articles': cache.get('articles', []),
+            'fetched_at': fetched_at,
+            'expires_at': expires_at,
+            'valid': datetime.now() < expires_at,
+            'matches': cache.get('feeds') == feeds  # 采集窗口固定 7 天，缓存有效性只看订阅源是否一致
+        }
+    except Exception:
+        return None
+
+
+def load_article_cache(feeds, cache_ttl=CACHE_TTL):
+    """读取缓存；缓存未过期且订阅源未变化时返回文章列表，否则返回 None"""
+    info = get_cache_info(feeds, cache_ttl)
+    if info and info['valid'] and info['matches']:
+        return info['articles']
+    return None
+
+
+def save_article_cache(articles, feeds):
+    """保存采集结果到缓存文件（采集线程可能并发调用，需加锁）"""
+    try:
+        with _cache_lock:
+            with open(CACHE_FILE, 'w', encoding='utf-8') as f:
+                json.dump({
+                    'fetched_at': datetime.now().isoformat(),
+                    'feeds': feeds,
+                    'days_limit': COLLECTION_DAYS,
+                    'articles': articles
+                }, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"保存采集缓存失败: {str(e)}")
+
+
+def load_read_links():
+    """加载已读文章链接集合"""
+    if not os.path.exists(READ_FILE):
+        return set()
+    try:
+        with open(READ_FILE, 'r', encoding='utf-8') as f:
+            links = json.load(f)
+        return set(links) if isinstance(links, list) else set()
+    except Exception:
+        return set()
+
+
+def save_read_links(links):
+    """保存已读文章链接集合"""
+    try:
+        with open(READ_FILE, 'w', encoding='utf-8') as f:
+            json.dump(sorted(links), f, ensure_ascii=False)
+    except Exception as e:
+        print(f"保存已读状态失败: {str(e)}")
+
+
+def load_failures():
+    """加载采集失败记录：{feed_url: {'error': 错误信息, 'last_failed': ISO时间, 'count': 连续失败次数}}"""
+    if not os.path.exists(FAILURE_FILE):
+        return {}
+    try:
+        with open(FAILURE_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+_failures_lock = threading.Lock()
+_cache_lock = threading.Lock()  # 缓存写盘锁：单源刷新与全量刷新可能并发写同一文件
+
+
+def save_failures(failures):
+    """保存采集失败记录，按最近失败时间倒序（采集线程会并发调用，需加锁）"""
+    try:
+        with _failures_lock:
+            ordered = dict(sorted(failures.items(),
+                                  key=lambda kv: kv[1].get('last_failed', ''), reverse=True))
+            with open(FAILURE_FILE, 'w', encoding='utf-8') as f:
+                json.dump(ordered, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        print(f"保存失败记录出错: {str(e)}")
 
 
 def get_domain(url):
@@ -145,6 +252,26 @@ def format_time(published_str):
     return published_str
 
 
+def published_timestamp(published_str):
+    """把发布时间字符串转换为时间戳，解析失败时返回负无穷"""
+    if not published_str:
+        return float('-inf')
+    
+    try:
+        return parsedate_to_datetime(published_str).timestamp()
+    except Exception:
+        pass
+    
+    # ISO 8601（Atom 常用）
+    try:
+        text = published_str.strip()
+        if text.endswith('Z'):
+            text = text[:-1] + '+00:00'
+        return datetime.fromisoformat(text).timestamp()
+    except Exception:
+        return float('-inf')
+
+
 class RSSFetcher:
     """RSS 文章获取器"""
     
@@ -161,12 +288,24 @@ class RSSFetcher:
             self.config = config
             
         self.rss_feeds = self.config.get('rss_feeds', [])
-        self.weeks_limit = self.config.get('weeks_limit', 1)
         self.max_workers = self.config.get('max_workers', 5)
-        self.request_timeout = self.config.get('request_timeout', 30)
+        self.request_timeout = self.config.get('request_timeout', 15)
+        # 缓存有效期（秒），配置里按小时填写
+        self.cache_ttl = int(self.config.get('cache_ttl_hours', 1)) * 3600
         
         # 进度回调函数
         self.progress_callback = None
+        # 每完成一个源就调用一次，参数 (new_articles_batch, total_collected, feed_url)
+        # 用于 GUI 侧边采集边渲染；调用发生在 worker 线程内，GUI 必须自己切回主线程
+        self.batch_callback = None
+        
+        # 最近一次采集是否直接使用了缓存
+        self.used_cache = False
+        # 最近一次采集中失败的源（供 GUI 标红展示）
+        self.failed_feeds = []
+        # 持久化的采集失败记录：{feed_url: {'error', 'last_failed', 'count'}}
+        # 采集成功自动清除该源记录；跨会话保留，方便查阅
+        self.failures = load_failures()
     
     def set_progress_callback(self, callback):
         """设置进度回调函数
@@ -178,26 +317,103 @@ class RSSFetcher:
         """
         self.progress_callback = callback
     
+    def set_batch_callback(self, callback):
+        """设置批次回调函数——每完成一个源就调用一次，让 GUI 可以边采边显示。
+        
+        Args:
+            callback: 回调函数，接收参数 (batch, total_collected, feed_url)
+                     batch          —— 这个源采到的文章列表（可能为空）
+                     total_collected —— 截至目前累计采集成功的文章数
+                     feed_url       —— 刚完成的源地址
+        """
+        self.batch_callback = callback
+    
     def _update_progress(self, feed_url, status, progress):
         """更新进度"""
         if self.progress_callback:
             self.progress_callback(feed_url, status, progress)
     
-    def fetch_articles_from_feed(self, feed_url, one_week_ago):
+    def fetch_articles_from_feed(self, feed_url, cutoff):
         """从单个 RSS 源获取文章
-        
+
         Args:
             feed_url: RSS 源 URL
-            one_week_ago: 时间截止点
-            
+            cutoff: 时间截止点
+
         Returns:
-            list: 文章列表
+            list: 文章列表，采集失败或超时返回 None
+        """
+        self._update_progress(feed_url, 'processing', 0)
+
+        # 连接超时（随配置缩短）和读取超时分开：
+        # - 连接阶段对源站响应极快才能继续，避免卡死 DNS/握手里
+        # - 读取阶段给服务端时间返回完整 feed
+        connect_timeout = min(5, max(2, int(self.request_timeout)))
+        read_timeout = max(5, int(self.request_timeout))
+        hard_deadline = connect_timeout + read_timeout + 2
+
+        result = {}
+
+        def _work():
+            result['articles'], result['error'] = self._request_and_parse(feed_url, cutoff, connect_timeout, read_timeout)
+
+        worker = threading.Thread(target=_work, daemon=True)
+        worker.start()
+        # requests 的 timeout 是"两次读之间"的超时，慢速滴流可绕过它；
+        # 用子线程 join 兜底，保证单个源最多占 hard_deadline 秒，不拖累整体进度
+        worker.join(hard_deadline)
+        if worker.is_alive():
+            error = f"采集超时（>{hard_deadline}s）"
+            articles = None
+        else:
+            articles = result.get('articles')
+            error = result.get('error', '')
+
+        if articles is None:
+            self._record_failure(feed_url, error)
+            self._update_progress(feed_url, 'error', 0)
+            return None
+
+        # 该源恢复成功，清除失败记录
+        self._clear_failure(feed_url)
+        self._update_progress(feed_url, 'completed', 100)
+        return articles
+
+    def _record_failure(self, feed_url, error):
+        """记录一次采集失败（落盘）；同时更新内存里的 failed_feeds 供 GUI 标红"""
+        if not error:
+            error = '未知错误'
+        record = self.failures.get(feed_url)
+        if record:
+            record['error'] = error
+            record['last_failed'] = datetime.now().isoformat()
+            record['count'] = record.get('count', 0) + 1
+        else:
+            self.failures[feed_url] = {
+                'error': error,
+                'last_failed': datetime.now().isoformat(),
+                'count': 1,
+            }
+            if feed_url not in self.failed_feeds:
+                self.failed_feeds.append(feed_url)
+        save_failures(self.failures)
+
+    def _clear_failure(self, feed_url):
+        """采集成功后清除该源的失败记录（落盘）"""
+        if feed_url in self.failures:
+            del self.failures[feed_url]
+            save_failures(self.failures)
+        self.failed_feeds = [f for f in self.failed_feeds if f != feed_url]
+
+    def _request_and_parse(self, feed_url, cutoff, connect_timeout, read_timeout):
+        """实际发请求并解析 feed（在子线程里执行）
+
+        Returns:
+            (articles, error)：成功时 error 为空字符串；失败时 articles 为 None、error 为错误信息
         """
         articles = []
-        self._update_progress(feed_url, 'processing', 0)
-        
         try:
-            response = requests.get(feed_url, timeout=self.request_timeout)
+            response = requests.get(feed_url, timeout=(connect_timeout, read_timeout), headers=HEADERS)
             response.raise_for_status()
             feed = feedparser.parse(response.content)
             
@@ -210,72 +426,128 @@ class RSSFetcher:
                     elif hasattr(entry, 'updated_parsed') and entry.updated_parsed:
                         published_time = datetime(*entry.updated_parsed[:6])
                     
-                    if published_time and published_time >= one_week_ago:
+                    if published_time and published_time >= cutoff:
+                        # 优先 content -> summary -> description，取最长的
+                        summary = entry.get('summary', '') or ''
+                        description = entry.get('description', '') or ''
+                        content = ''
+                        if hasattr(entry, 'content') and entry.content:
+                            # content 是列表，取最长的 value
+                            parts = [c.get('value', '') for c in entry.content if isinstance(c, dict)]
+                            if parts:
+                                content = max(parts, key=len)
+                        best_body = max([summary, description, content], key=len)
+                        if not best_body:
+                            best_body = summary or description or content
+
+                        published = entry.get('published', entry.get('updated', ''))
                         article = {
                             'title': entry.get('title', ''),
                             'link': entry.get('link', ''),
-                            'published': entry.get('published', entry.get('updated', '')),
-                            'source': get_domain(feed_url)
+                            'published': published,
+                            'source': get_domain(feed_url),
+                            'summary': summary,          # feedparser 的 summary 字段（通常是摘要）
+                            'description': description,  # description 字段
+                            'content': content,          # content:encoded / Atom content，可能是正文
+                            'body': best_body,           # 挑选出的最长字段，作为正文预览
+                            'ts': published_timestamp(published),  # 预解析时间戳，后续排序/过滤/渲染直接复用
                         }
                         articles.append(article)
             
-            self._update_progress(feed_url, 'completed', 100)
-            
         except requests.RequestException as e:
-            self._update_progress(feed_url, 'error', 0)
-            print(f"网络请求错误 {feed_url}: {str(e)}")
+            return None, f"网络错误: {str(e)[:120]}"
         except Exception as e:
-            self._update_progress(feed_url, 'error', 0)
-            print(f"解析 {feed_url} 出错：{str(e)}")
-        
-        return articles
+            return None, f"解析出错: {str(e)[:120]}"
+
+        return articles, ''
     
-    def fetch_all_articles(self):
+    def fetch_single_feed(self, feed_url):
+        """只采集一个源（单源刷新用）
+
+        Returns:
+            list: 文章列表；失败返回 None 并把该源记入 failed_feeds（成功则移出）
+        """
+        cutoff = datetime.now() - timedelta(days=COLLECTION_DAYS)
+        articles = self.fetch_articles_from_feed(feed_url, cutoff)
+        return articles
+
+    def fetch_all_articles(self, force=False):
         """从所有 RSS 源获取文章
-        
+
+        Args:
+            force: True 时跳过缓存强制重新采集（用户主动点刷新时使用）；
+                   False 时一小时内复用缓存，避免重复采集
+
         Returns:
             list: 所有文章列表
         """
+        if not force:
+            cached_articles = load_article_cache(self.rss_feeds, self.cache_ttl)
+            if cached_articles is not None:
+                self.used_cache = True
+                print("一小时内已采集过，直接使用本地缓存（如需强制刷新请点刷新按钮）")
+                # 缓存命中也触发一次 batch_callback，让 GUI 复用增量刷新路径
+                if self.batch_callback:
+                    try:
+                        self.batch_callback(cached_articles, len(cached_articles), '__cache__')
+                        self.batch_callback([], len(cached_articles), '__all_done__')
+                    except Exception as e:
+                        print(f"batch_callback(cache) 出错（忽略）: {str(e)}")
+                return cached_articles
+        
+        self.used_cache = False
+        self.failed_feeds = []
         articles = []
-        one_week_ago = datetime.now() - timedelta(weeks=self.weeks_limit)
+        # 采集窗口固定 7 天：无论显示几天，缓存里都保留 7 天的文章
+        cutoff = datetime.now() - timedelta(days=COLLECTION_DAYS)
         
         total_feeds = len(self.rss_feeds)
         completed_feeds = 0
+        successful_feeds = 0
         
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
             future_to_feed = {
-                executor.submit(self.fetch_articles_from_feed, feed_url, one_week_ago): feed_url 
+                executor.submit(self.fetch_articles_from_feed, feed_url, cutoff): feed_url
                 for feed_url in self.rss_feeds
             }
-            
+
             for future in as_completed(future_to_feed):
                 feed_url = future_to_feed[future]
+                completed_feeds += 1
                 try:
                     feed_articles = future.result()
-                    articles.extend(feed_articles)
-                    completed_feeds += 1
-                    progress = (completed_feeds / total_feeds) * 100
-                    self._update_progress(feed_url, 'completed', progress)
                 except Exception as e:
                     print(f"处理 {feed_url} 的结果时出错：{str(e)}")
-        
-        # 按相对时间降序排序（最新的在前）
-        def get_seconds_ago(article):
-            pub = article.get('published', '')
-            if not pub:
-                return float('inf')
+                    feed_articles = None
+
+                if feed_articles is not None:
+                    articles.extend(feed_articles)
+                    successful_feeds += 1
+
+                    # 边采边回调：把这个源的文章+累计数量推给 GUI，让它在主线程里排序并刷新
+                    if self.batch_callback:
+                        try:
+                            self.batch_callback(feed_articles, len(articles), feed_url)
+                        except Exception as e:
+                            print(f"batch_callback 出错（忽略）: {str(e)}")
+
+                progress = (completed_feeds / total_feeds) * 100
+                self._update_progress(feed_url,
+                                      'completed' if feed_articles is not None else 'error',
+                                      progress)
+
+        # 最后一次回调——给 GUI 机会做最终排序/刷新（缓存也在这之后写）
+        if self.batch_callback:
             try:
-                pub_time = parsedate_to_datetime(pub)
-                # 转换为本地时间
-                if hasattr(pub_time, 'tzinfo') and pub_time.tzinfo:
-                    now = datetime.now(pub_time.tzinfo)
-                else:
-                    now = datetime.now()
-                delta = now - pub_time
-                return delta.total_seconds()
-            except:
-                return float('inf')
+                self.batch_callback([], len(articles), '__all_done__')
+            except Exception as e:
+                print(f"batch_callback final 出错（忽略）: {str(e)}")
+
+        # 按发布时间降序排序（最新的在前）；文章入库时已预解析时间戳
+        articles.sort(key=lambda a: a.get('ts', float('-inf')), reverse=True)
         
-        articles.sort(key=get_seconds_ago)
+        # 至少有一个源采集成功才写缓存，避免全部失败时一小时内无法重试
+        if successful_feeds > 0:
+            save_article_cache(articles, self.rss_feeds)
         
         return articles
