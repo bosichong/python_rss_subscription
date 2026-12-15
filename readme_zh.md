@@ -5,7 +5,7 @@
 
 Python 结合 feedparser 模块编写的 RSS 订阅阅读器（GUI）。
 
-[English](readme.md) | 中文说明
+**简体中文**（本文件） | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [繁體中文](readme_zh_TW.md)
 
 ## 功能特性
 

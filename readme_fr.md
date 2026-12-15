@@ -4,7 +4,7 @@
 
 Lecteur de flux RSS (interface graphique) écrit en Python avec le module feedparser.
 
-**Français**(ce document) | [English](readme.md) | [简体中文](readme_zh.md)
+**Français**(ce document) | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Fonctionnalités
 

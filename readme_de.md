@@ -4,7 +4,7 @@
 
 RSS-Abonnement-Leser (GUI), geschrieben in Python mit dem feedparser-Modul.
 
-**Deutsch**(dieses Dokument) | [English](readme.md) | [简体中文](readme_zh.md)
+**Deutsch**(dieses Dokument) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Funktionen
 

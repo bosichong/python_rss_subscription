@@ -4,7 +4,7 @@
 
 Trình đọc thư mục RSS (Giao diện đồ họa) viết bằng Python với mô-đun feedparser.
 
-**Tiếng Việt**(tài liệu này) | [English](readme.md) | [简体中文](readme_zh.md)
+**Tiếng Việt**(tài liệu này) | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Tính năng
 

@@ -4,7 +4,7 @@
 
 feedparser モジュールで書かれた RSS 購読リーダー（GUI）。
 
-**日本語**（このドキュメント） | [English](readme.md) | [简体中文](readme_zh.md)
+**日本語**（このドキュメント） | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## 機能
 

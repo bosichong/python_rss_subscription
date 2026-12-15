@@ -4,7 +4,7 @@
 
 Lettore di feed RSS (GUI) scritto in Python con il modulo feedparser.
 
-**Italiano**(questo documento) | [English](readme.md) | [简体中文](readme_zh.md)
+**Italiano**(questo documento) | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Funzioni
 

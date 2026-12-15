@@ -4,7 +4,7 @@
 
 Lector de suscripciones RSS (GUI) escrito en Python con el módulo feedparser.
 
-**Español**(este documento) | [English](readme.md) | [简体中文](readme_zh.md)
+**Español**(este documento) | [Deutsch](readme_de.md) | [English](readme.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Características
 

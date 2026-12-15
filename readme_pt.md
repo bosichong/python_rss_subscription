@@ -4,7 +4,7 @@
 
 Leitor de assinaturas RSS (GUI) escrito em Python com o módulo feedparser.
 
-**Português**(este documento) | [English](readme.md) | [简体中文](readme_zh.md)
+**Português**(este documento) | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## Recursos
 

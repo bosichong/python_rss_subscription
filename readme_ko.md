@@ -4,7 +4,7 @@
 
 feedparser 모듈로 작성된 RSS 구독 리더(GUI).
 
-**한국어**(이 문서) | [English](readme.md) | [简体中文](readme_zh.md)
+**한국어**(이 문서) | [Deutsch](readme_de.md) | [English](readme.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
 
 ## 기능
 
