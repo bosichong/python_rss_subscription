@@ -1,129 +1,162 @@
-
 # Python Private RSS subscription
 
-> 版本：1.0.0
+> Version: 1.0.0
 
-Python 结合 feedparser 模块编写的 RSS 订阅阅读器（GUI）。
+An RSS subscription reader (GUI) written in Python with the feedparser module.
 
-## 功能特性
+[中文说明](readme_zh.md) | English
 
-- 支持多个 RSS 源订阅
-- 并发获取文章，提高效率
-- 显示相对时间（如"3天前"、"2小时前"）
-- 支持多种时间格式（RFC 2822、ISO 8601 等）
-- 图形界面（GUI），支持添加/删除 RSS 源、按需刷新
-- 采集结果本地缓存，缓存时长可配置（1/2/3/5/10/24 小时）
-- **任何时候都不自动采集**：缓存失效时只提示"缓存时间已过，请点击刷新按钮更新 RSS"，由用户主动点击刷新才重新采集
-- 已读状态保存在本地，重启后仍然有效
-- 顶部工具栏集中配置：文章时间范围（最近 N 天）、并发数、请求超时、缓存时长
-- 切换时间范围/缓存时长只本地重新过滤渲染，不触发网络请求
-- 采集固定保留最近 7 天的文章（采集窗口与显示天数分离），切换显示天数立即生效
-- 单击文章预览即标记已读（写盘有防抖）
-- 日期无法解析的文章不会被无声隐藏
-- 工具栏"只看未读"开关；左栏每个源显示未读计数（如 `example.com (3)`）
-- 采集失败的源在左栏标红，状态栏汇总失败数量
-- 失败记录持久化保存（错误信息/时间/连续次数），重启后仍可见；菜单"采集失败记录"可查阅详情；源恢复成功后记录自动清除
-- 左栏"刷新此源"：只刷新选中的一个源，不惊动其他源
-- 菜单"清除已读标记"：清理已读集合，让所有文章重新显示为未读
+## Features
 
-## 截图
+- Subscribe to multiple RSS feeds
+- Concurrent fetching of articles for better efficiency
+- Relative time display (e.g. "3 days ago", "2 hours ago")
+- Supports multiple time formats (RFC 2822, ISO 8601, etc.)
+- Graphical interface (GUI) with add/delete feeds and on-demand refresh
+- Local cache of fetch results, cache duration configurable (1/2/3/5/10/24 hours)
+- **Never fetches automatically**: when the cache expires it only prompts "Cache expired, click Refresh to update RSS" — the user must click Refresh to re-fetch
+- Read state is saved locally and survives restarts
+- A top toolbar centralizes configuration: article time range (last N days), worker count, request timeout, cache duration
+- Changing the time range / cache duration only re-filters and re-renders locally, no network requests
+- Fetching always keeps the last 7 days of articles (fetch window is separate from display days), so switching display days takes effect immediately
+- Selecting an article in the list marks it as read (writes are debounced)
+- Articles with unparseable dates are not silently hidden
+- Toolbar "Unread only" switch; each feed in the left panel shows an unread count (e.g. `example.com (3)`)
+- Failed feeds are highlighted red in the left panel, with the failure count summed in the status bar
+- Failure records are persisted (error message / time / consecutive count) and visible after restart; the menu "Fetch Failures" shows details; records are cleared automatically once a feed recovers
+- "Refresh Feed" in the left panel: refreshes only the selected feed without touching the others
+- Menu "Clear Read Marks": clears the read set so all articles show as unread again
+- Interface language switchable among 11 languages: Simplified/Traditional Chinese, English, Japanese, Korean, Spanish, Portuguese, French, German, Italian, and Vietnamese (toolbar dropdown; auto-detected from the system locale on first run, then saved in config.json)
+
+## Internationalization (i18n)
+
+Out of the box, the UI supports 11 languages, switchable from the toolbar dropdown. The language is auto-detected from your system locale on first run and saved in `config.json` (the `language` field).
+
+| Language | Documentation |
+|---|---|
+| Deutsch (`de_DE`) | [Deutsch](readme_de.md) |
+| English (`en_US`) | [English](readme.md) (this document) |
+| Español (`es_ES`) | [Español](readme_es.md) |
+| Français (`fr_FR`) | [Français](readme_fr.md) |
+| Italiano (`it_IT`) | [Italiano](readme_it.md) |
+| 日本語 (`ja_JP`) | [日本語](readme_ja.md) |
+| 한국어 (`ko_KR`) | [한국어](readme_ko.md) |
+| Português (`pt_BR`) | [Português](readme_pt.md) |
+| Tiếng Việt (`vi_VN`) | [Tiếng Việt](readme_vi.md) |
+| 简体中文 (`zh_CN`) | [简体中文](readme_zh.md) |
+| 繁體中文 (`zh_TW`) | [繁體中文](readme_zh_TW.md) |
+
+Missing translation keys fall back to Simplified Chinese, then English, so partial translations never crash the app. New translations are welcome — see Contributing below.
+
+## Screenshot
 
 ![gui](gui.webp)
 
-## 在本地运行
+## Running locally
 
-> 以下步骤可直接交给 AI 智能体执行：环境检查 → 安装依赖 → 验证。
+> The steps below can be handed directly to an AI agent: environment check → install dependencies → verify.
 
-**前置条件**
+**Prerequisites**
 
-- Python 3.8+（`python3 --version` 检查）
-- pip 可用（`pip --version` 检查）
+- Python 3.8+ (check with `python3 --version`)
+- pip available (check with `pip --version`)
 
-**安装步骤**
+**Installation steps**
 
 ```bash
-# 1. Clone 项目
+# 1. Clone the repository
 git clone https://github.com/bosichong/python_rss_subscription
 cd python_rss_subscription
 
-# 2. 安装依赖
+# 2. Install dependencies
 pip install -r requirements.txt
 ```
 
-**智能体验证清单**（每步执行后确认通过再继续）：
+**Agent verification checklist** (confirm each step passes before moving on):
 
-- [ ] `python3 --version` 正常输出
-- [ ] `pip install -r requirements.txt` 无报错（会安装 feedparser、requests）
-- [ ] `python3 -c "import feedparser, requests"` 无报错
-- [ ] 启动 `python3 gui.py` 窗口正常打开（首次运行自动创建 `config.json`，默认订阅源含作者博客）
+- [ ] `python3 --version` outputs normally
+- [ ] `pip install -r requirements.txt` reports no errors (installs feedparser, requests)
+- [ ] `python3 -c "import feedparser, requests"` reports no errors
+- [ ] Launching `python3 gui.py` opens the window normally (first run auto-creates `config.json` with the author's blog as a default feed)
 
-**常见问题**：
+**Common issues**:
 
-- pip 安装慢：加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`（国内镜像）
-- 缺 tkinter（Linux）：`sudo apt install python3-tk`
-- 首次运行后请提醒人类：点击“刷新”按钮采集文章，并在左栏“＋ 添加”订阅自己的源
+- Slow pip: add `-i https://pypi.tuna.tsinghua.edu.cn/simple` (China mirror)
+- Missing tkinter (Linux): `sudo apt install python3-tk`
+- Remind the human after the first run: click the "Refresh" button to fetch articles, and add their own feeds via "＋ Add" in the left panel
 
-### 启动程序
+### Starting the program
 
 ```bash
   python gui.py
 ```
 
-或直接双击启动脚本（自动切到项目目录，名称与扩展名适配各系统）：
+Or just double-click a launcher script (auto-switches to the project directory, name and extension adapted per OS):
 
-- Windows：双击 `RSS订阅阅读器-Windows.bat`
-- macOS：双击 `RSS订阅阅读器-Mac.command`
-- Linux：双击 `RSS订阅阅读器-Linux.sh`（已附带执行权限）
+- Windows: double-click `rss-Windows.bat`
+- macOS: double-click `rss-Mac.command`
+- Linux: double-click `rss-Linux.sh` (already executable)
 
-## 使用方法
+## Usage
 
-1. 首次运行自动创建 `config.json`（默认订阅源含作者博客 https://www.suiyan.cc/feed.xml）
-2. 之后可用左栏"＋ 添加"增删自己的 RSS 源，配置自动保存到 `config.json`（本地文件，不入库）
-3. 首次启动后点击"刷新"按钮采集文章
+1. The first run auto-creates `config.json` (default feeds include the author's blog https://www.suiyan.cc/feed.xml)
+2. Afterwards add or remove your own RSS feeds via "＋ Add" in the left panel; config is auto-saved to `config.json` (a local file, not committed)
+3. After the first launch, click the "Refresh" button to fetch articles
 
-### GUI 界面操作
+### GUI operations
 
-- 顶部工具栏：刷新、最近 N 天、并发数、请求超时（秒）、缓存时长（小时）、搜索
-- 菜单栏：文件（刷新文章/显示全部文章/采集失败记录/清除已读标记/退出）、帮助（关于）
-- 打开窗口时自动加载缓存文章，显示缓存采集时间与失效时间
-- 点击左侧 RSS 源只显示该源的文章，点击"显示全部"恢复
-- RSS 源列表按各站最新文章时间排序，最近的排在前面
-- 左栏"＋ 添加"批量添加 RSS 源（每行一个，或用英文/中文逗号分隔），"删除"删除选中的源，"刷新此源"只刷新选中的源
-- 双击文章在浏览器中打开，并标记为已读
+- Top toolbar: refresh, last N days, workers, request timeout (seconds), cache duration (hours), search, language switch
+- Menu bar: File (Refresh Articles / Show All Articles / Fetch Failures / Clear Read Marks / Quit), Help (About)
+- On launch, cached articles are loaded automatically, showing the cache fetch time and expiry time
+- Clicking a feed in the left panel shows only that feed's articles; click "Show All" to restore
+- The feed list is sorted by each site's latest article time, most recent first
+- "＋ Add" in the left panel batch-adds feeds (one per line, or separated by commas), "Delete" removes the selected feed, "Refresh Feed" refreshes only the selected feed
+- Double-click an article to open it in the browser and mark it as read
 
-## 项目结构
+## Project structure
 
 ```
 .
-├── gui.py            # GUI 主程序
-├── rss_core.py       # 核心 RSS 功能模块
-├── config.json       # 配置文件
-├── requirements.txt  # 依赖列表
-├── RSS订阅阅读器-Windows.bat  # Windows 启动脚本
-├── RSS订阅阅读器-Mac.command # macOS 启动脚本
-├── RSS订阅阅读器-Linux.sh    # Linux 启动脚本
-├── gui.webp          # 界面截图
-├── rss.png           # 应用图标
-├── zs.jpg            # 赞赏码（原图，同时以 base64 内嵌在 gui.py 中，运行不依赖此文件）
-└── readme.md         # 说明文档
+├── gui.py            # GUI main program
+├── rss_core.py       # Core RSS module
+├── i18n.py           # Internationalization module (11 languages)
+├── config.json       # Config file
+├── requirements.txt  # Dependencies
+├── rss-Windows.bat     # Windows launcher
+├── rss-Mac.command     # macOS launcher
+├── rss-Linux.sh       # Linux launcher
+├── gui.webp          # Screenshot
+├── rss.png           # App icon
+├── zs.jpg            # Donation code (original image; also embedded as base64 in gui.py, not needed at runtime)
+├── readme.md         # This document (English, default)
+├── readme_zh.md      # Documentation in Simplified Chinese
+├── readme_zh_TW.md   # Documentation in Traditional Chinese
+├── readme_ja.md      # Documentation in Japanese
+├── readme_ko.md      # Documentation in Korean
+├── readme_es.md      # Documentation in Spanish
+├── readme_pt.md      # Documentation in Portuguese
+├── readme_fr.md      # Documentation in French
+├── readme_de.md      # Documentation in German
+├── readme_it.md      # Documentation in Italian
+└── readme_vi.md      # Documentation in Vietnamese
 ```
 
-## 依赖
+## Dependencies
 
 - feedparser >= 6.0.0
 - requests >= 2.25.0
 
-## 作者
+## Author
 
-- 作者：J.sky
-- 博客：https://www.suiyan.cc
+- Author: J.sky
+- Blog: https://www.suiyan.cc
 
-## 赞赏
+## Donation
 
-如果这个项目对你有帮助，欢迎赞赏：
+If this project helps you, donations are welcome:
 
-![赞赏](zs.jpg)
+![Donation](zs.jpg)
 
-## 贡献
+## Contributing
 
-欢迎提交代码：修复问题、优化体验、增加功能都可以。提交前可以先提个 Issue 说明想法。
+Pull requests are welcome: bug fixes, UX improvements, and new features are all fine. New translations are welcome too — add a language block to i18n.py (missing keys fall back to Chinese). Feel free to open an Issue first to explain your idea.

@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from rss_core import (load_config, save_config, RSSFetcher, format_time, get_domain,
                       load_read_links, save_read_links, get_cache_info, published_timestamp,
                       save_article_cache)
+from i18n import tr, set_language, get_current_lang, SUPPORTED_LANGS, DISPLAY_NAMES
 
 
 # ---------------------------------------------------------------------------
@@ -78,25 +79,15 @@ DONATION_IMAGE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAf4AAAH+CAYAAAB9b2wlAAABamlDQ1BJQ0
 
 
 # ---------------------------------------------------------------------------
-# 关于窗口
-# ---------------------------------------------------------------------------
-ABOUT_TEXT = """多 RSS 源订阅 按网站筛选 本地缓存 已读标记
-配置在顶部工具栏调整
-版本 1.0.0
-
-作者 J.sky
-博客 https://www.suiyan.cc
-项目地址 https://github.com/bosichong/python_rss_subscription
-"""
-
-
-# ---------------------------------------------------------------------------
 # 主应用
 # ---------------------------------------------------------------------------
 class RSSReaderGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("RSS 订阅阅读器")
+
+        # 配置（load_config 内部已完成 i18n.init(config)，语言就绪后再设窗口标题）
+        self.config = load_config()
+        self.root.title(tr("about.app_name"))
 
         # 初始窗口尺寸 + 居中显示（窗口真正显示后按实际尺寸居中）
         win_w, win_h = 1440, 880
@@ -116,8 +107,6 @@ class RSSReaderGUI:
         self._destroyed = False  # 窗口已关闭标记（采集中途关窗时 worker 回调静默跳过）
         self.unread_only_var = tk.BooleanVar(value=False)  # 只看未读开关
 
-        # 配置
-        self.config = load_config()
         self.rss_feeds = self.config.get('rss_feeds', [])
         self.days_limit = self.config.get('days_limit', 7)
         if not 1 <= self.days_limit <= 7:  # 最多 7 天，归一化旧配置
@@ -184,31 +173,31 @@ class RSSReaderGUI:
         menubar = tk.Menu(self.root, tearoff=False)
 
         file_menu = tk.Menu(menubar, tearoff=False)
-        file_menu.add_command(label="刷新文章", command=self._start_fetch)
-        file_menu.add_command(label="显示全部文章", command=self._show_all_articles)
-        file_menu.add_command(label="采集失败记录", command=self._show_failure_log)
-        file_menu.add_command(label="清除已读标记", command=self._clear_read_marks)
+        file_menu.add_command(label=tr("menu.refresh_articles"), command=self._start_fetch)
+        file_menu.add_command(label=tr("menu.show_all"), command=self._show_all_articles)
+        file_menu.add_command(label=tr("menu.failure_log"), command=self._show_failure_log)
+        file_menu.add_command(label=tr("menu.clear_read"), command=self._clear_read_marks)
         file_menu.add_separator()
-        file_menu.add_command(label="退出", command=self._on_close)
-        menubar.add_cascade(label="文件", menu=file_menu)
+        file_menu.add_command(label=tr("menu.exit"), command=self._on_close)
+        menubar.add_cascade(label=tr("menu.file"), menu=file_menu)
 
         help_menu = tk.Menu(menubar, tearoff=False)
-        help_menu.add_command(label="关于", command=self._show_about)
-        menubar.add_cascade(label="帮助", menu=help_menu)
+        help_menu.add_command(label=tr("menu.about"), command=self._show_about)
+        menubar.add_cascade(label=tr("menu.help"), menu=help_menu)
 
         self.root.config(menu=menubar)
 
     def _show_about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("关于")
+        dialog.title(tr("about.title"))
         dialog.geometry("560x320")
         dialog.transient(self.root)
         dialog.grab_set()
 
-        tk.Label(dialog, text="RSS 订阅阅读器", font=('Arial', 15, 'bold')).pack(pady=(24, 8))
+        tk.Label(dialog, text=tr("about.app_name"), font=('Arial', 15, 'bold')).pack(pady=(24, 8))
 
         # 含网址的行做成可点击（webbrowser 打开），其余为普通文本
-        for line in ABOUT_TEXT.splitlines():
+        for line in tr("about.text").splitlines():
             url = line.split()[-1] if 'http' in line else None
             if url:
                 lbl = tk.Label(dialog, text=line, font=('Arial', 10), fg='#4f6bdb',
@@ -221,13 +210,13 @@ class RSSReaderGUI:
                 tk.Label(dialog, text=line, font=('Arial', 10), fg='#333',
                          justify=tk.LEFT).pack(padx=24)
 
-        ttk.Button(dialog, text="查看赞赏", command=self._show_donation).pack(pady=18)
+        ttk.Button(dialog, text=tr("about.view_donation"), command=self._show_donation).pack(pady=18)
         dialog.wait_window()
 
     def _show_donation(self):
         """弹出窗口显示赞赏图（base64 内嵌，无外部文件依赖）"""
         win = tk.Toplevel(self.root)
-        win.title("赞赏")
+        win.title(tr("about.donation"))
         win.geometry("550x600")
         win.transient(self.root)
         win.grab_set()
@@ -235,8 +224,8 @@ class RSSReaderGUI:
             win._img = tk.PhotoImage(data=DONATION_IMAGE_B64)  # 存引用防 GC
             tk.Label(win, image=win._img, bg='white').pack(pady=10)
         except Exception:
-            tk.Label(win, text="赞赏图加载失败", fg='#888').pack(pady=20)
-        ttk.Button(win, text="关闭", command=win.destroy).pack(pady=8)
+            tk.Label(win, text=tr("about.donation_fail"), fg='#888').pack(pady=20)
+        ttk.Button(win, text=tr("about.close"), command=win.destroy).pack(pady=8)
 
     # ------------------------------------------------------------------
     # UI —— 三栏 PanedWindow
@@ -285,20 +274,20 @@ class RSSReaderGUI:
             panes.sashpos(1, int(total * 0.68))
 
         # 状态栏
-        self.status_var = tk.StringVar(value="就绪")
+        self.status_var = tk.StringVar(value=tr("status.ready"))
         status_bar = ttk.Label(outer, textvariable=self.status_var, anchor=tk.W, relief=tk.SUNKEN)
         status_bar.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(6, 0))
 
         self._load_feeds_list()
 
     def _build_toolbar(self, parent):
-        self.refresh_btn = ttk.Button(parent, text="刷新", command=self._start_fetch)
+        self.refresh_btn = ttk.Button(parent, text=tr("toolbar.refresh"), command=self._start_fetch)
         self.refresh_btn.pack(side=tk.LEFT, padx=2)
 
         ttk.Separator(parent, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=2)
 
         # 日期范围
-        ttk.Label(parent, text="最近").pack(side=tk.LEFT)
+        ttk.Label(parent, text=tr("toolbar.recent")).pack(side=tk.LEFT)
         self.days_var = tk.StringVar(value=str(self.days_limit))
         days_box = ttk.Combobox(
             parent, textvariable=self.days_var,
@@ -309,10 +298,10 @@ class RSSReaderGUI:
         days_box.bind('<<ComboboxSelected>>', self._on_days_change)
         days_box.bind('<FocusOut>', lambda e: self._on_days_change())
         days_box.bind('<Return>', lambda e: self._on_days_change())
-        ttk.Label(parent, text="天").pack(side=tk.LEFT)
+        ttk.Label(parent, text=tr("toolbar.days")).pack(side=tk.LEFT)
 
         # 并发数
-        ttk.Label(parent, text="并发").pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Label(parent, text=tr("toolbar.concurrent")).pack(side=tk.LEFT, padx=(8, 0))
         self.workers_var = tk.StringVar(value=str(self.max_workers))
         workers_box = ttk.Combobox(
             parent, textvariable=self.workers_var,
@@ -323,7 +312,7 @@ class RSSReaderGUI:
         workers_box.bind('<<ComboboxSelected>>', self._on_workers_change)
 
         # 请求超时（秒）
-        ttk.Label(parent, text="超时").pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Label(parent, text=tr("toolbar.timeout")).pack(side=tk.LEFT, padx=(8, 0))
         self.timeout_var = tk.StringVar(value=str(self.request_timeout))
         timeout_entry = ttk.Entry(parent, textvariable=self.timeout_var, width=4)
         timeout_entry.pack(side=tk.LEFT, padx=(4, 0))
@@ -332,7 +321,7 @@ class RSSReaderGUI:
         timeout_entry.bind('<Return>', lambda e: self._on_timeout_change())
 
         # 缓存时间（小时）
-        ttk.Label(parent, text="缓存").pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Label(parent, text=tr("toolbar.cache")).pack(side=tk.LEFT, padx=(8, 0))
         self.cache_hours_var = tk.StringVar(value=str(self.cache_hours))
         cache_box = ttk.Combobox(
             parent, textvariable=self.cache_hours_var,
@@ -341,27 +330,44 @@ class RSSReaderGUI:
         )
         cache_box.pack(side=tk.LEFT, padx=(4, 0))
         cache_box.bind('<<ComboboxSelected>>', self._on_cache_hours_change)
-        ttk.Label(parent, text="小时").pack(side=tk.LEFT, padx=(2, 0))
+        ttk.Label(parent, text=tr("toolbar.hours")).pack(side=tk.LEFT, padx=(2, 0))
 
         # 搜索框
         ttk.Separator(parent, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=2)
-        ttk.Label(parent, text="搜索").pack(side=tk.LEFT)
+        ttk.Label(parent, text=tr("toolbar.search")).pack(side=tk.LEFT)
         self.search_var = tk.StringVar()
         search_entry = ttk.Entry(parent, textvariable=self.search_var, width=22)
         search_entry.pack(side=tk.LEFT, padx=(4, 0))
         self.search_var.trace_add('write', lambda *_: self._display_articles())
 
         # 只看未读开关
-        ttk.Checkbutton(parent, text="只看未读", variable=self.unread_only_var).pack(side=tk.LEFT, padx=(8, 0))
+        self.unread_only_cb = ttk.Checkbutton(parent, text=tr("toolbar.unread_only"), variable=self.unread_only_var)
+        self.unread_only_cb.pack(side=tk.LEFT, padx=(8, 0))
         self.unread_only_var.trace_add('write', lambda *_: self._display_articles())
+
+        # 语言切换
+        ttk.Separator(parent, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=2)
+        self.lang_label = ttk.Label(parent, text=tr("toolbar.language"))
+        self.lang_label.pack(side=tk.LEFT)
+        # 当前语言代码对应的显示名（支持 'auto' 值）
+        cur = get_current_lang()
+        display_values = [DISPLAY_NAMES.get(l, l) for l in SUPPORTED_LANGS]
+        self.lang_var = tk.StringVar(value=DISPLAY_NAMES.get(cur, cur))
+        self.lang_box = ttk.Combobox(
+            parent, textvariable=self.lang_var,
+            values=display_values,
+            state='readonly', width=10,
+        )
+        self.lang_box.pack(side=tk.LEFT, padx=(4, 0))
+        self.lang_box.bind('<<ComboboxSelected>>', self._on_language_change)
 
     # ---- 左栏：博客源列表 ------------------------------------------------
     def _build_left(self, parent):
-        header = ttk.Label(parent, text="博客", font=('Arial', 10, 'bold'))
+        header = ttk.Label(parent, text=tr("left.blogs"), font=('Arial', 10, 'bold'))
         header.pack(anchor=tk.W, pady=(0, 4))
 
         # "显示全部" 入口按钮（样式与工具栏刷新按钮一致）
-        self.all_btn = ttk.Button(parent, text="显示全部")
+        self.all_btn = ttk.Button(parent, text=tr("left.show_all"))
         self.all_btn.pack(fill=tk.X, pady=(0, 4))
         self.all_btn.bind('<Button-1>', lambda e: self._show_all_articles())
 
@@ -382,27 +388,27 @@ class RSSReaderGUI:
         # 底部操作
         btns = ttk.Frame(parent)
         btns.pack(fill=tk.X, pady=(6, 0))
-        ttk.Button(btns, text="＋ 添加", command=self._add_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 2))
-        ttk.Button(btns, text="删除", command=self._remove_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
-        self.btn_refresh_feed = ttk.Button(btns, text="刷新此源", command=self._refresh_single_feed)
+        ttk.Button(btns, text=tr("left.add"), command=self._add_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 2))
+        ttk.Button(btns, text=tr("left.delete"), command=self._remove_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
+        self.btn_refresh_feed = ttk.Button(btns, text=tr("left.refresh_feed"), command=self._refresh_single_feed)
         self.btn_refresh_feed.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
 
         # 源数量
-        self.feed_count_var = tk.StringVar(value="0 个源")
+        self.feed_count_var = tk.StringVar(value=tr("left.feed_count", n=0))
         ttk.Label(parent, textvariable=self.feed_count_var, foreground='#888').pack(anchor=tk.W, pady=(6, 0))
 
     # ---- 中栏：文章列表 --------------------------------------------------
     def _build_middle(self, parent):
-        header = ttk.Label(parent, text="文章", font=('Arial', 10, 'bold'))
+        header = ttk.Label(parent, text=tr("middle.articles"), font=('Arial', 10, 'bold'))
         header.pack(anchor=tk.W, pady=(0, 4))
 
         # 用 Treeview + 多列：标题（含摘要） | 来源 | 时间
         cols = ('title', 'source', 'time')
         self.articles_tree = ttk.Treeview(parent, columns=cols, show='headings', selectmode='browse')
 
-        self.articles_tree.heading('title', text='标题', anchor=tk.W)
-        self.articles_tree.heading('source', text='来源', anchor=tk.W)
-        self.articles_tree.heading('time', text='时间', anchor=tk.W)
+        self.articles_tree.heading('title', text=tr("middle.title"), anchor=tk.W)
+        self.articles_tree.heading('source', text=tr("middle.source"), anchor=tk.W)
+        self.articles_tree.heading('time', text=tr("middle.time"), anchor=tk.W)
 
         self.articles_tree.column('title', width=380, anchor=tk.W)
         self.articles_tree.column('source', width=120, anchor=tk.W)
@@ -422,7 +428,7 @@ class RSSReaderGUI:
 
     # ---- 右栏：文章详情（参考 dsh-rss 的最右栏） --------------------------
     def _build_right(self, parent):
-        header = ttk.Label(parent, text="详情", font=('Arial', 10, 'bold'))
+        header = ttk.Label(parent, text=tr("right.details"), font=('Arial', 10, 'bold'))
         header.pack(anchor=tk.W, pady=(0, 4))
 
         # 外层容器
@@ -453,7 +459,7 @@ class RSSReaderGUI:
         url_frame.pack(fill=tk.X, pady=(0, 6))
 
         tk.Label(
-            url_frame, text="地址", bg='#f6f7f9', fg='#888',
+            url_frame, text=tr("right.url"), bg='#f6f7f9', fg='#888',
             padx=6, pady=4,
         ).pack(side=tk.LEFT)
 
@@ -472,16 +478,16 @@ class RSSReaderGUI:
         actions = ttk.Frame(wrap)
         actions.pack(fill=tk.X, pady=(0, 10))
 
-        self.btn_refresh_detail = ttk.Button(actions, text="刷新列表", command=self._start_fetch, width=10)
+        self.btn_refresh_detail = ttk.Button(actions, text=tr("right.refresh_list"), command=self._start_fetch, width=10)
         self.btn_refresh_detail.pack(side=tk.LEFT, padx=(0, 4))
 
-        self.btn_open = ttk.Button(actions, text="在浏览器打开", command=self._open_current_in_browser)
+        self.btn_open = ttk.Button(actions, text=tr("right.open_browser"), command=self._open_current_in_browser)
         self.btn_open.pack(side=tk.LEFT, padx=4)
 
-        self.btn_copy = ttk.Button(actions, text="复制地址", command=self._copy_current_url)
+        self.btn_copy = ttk.Button(actions, text=tr("right.copy_url"), command=self._copy_current_url)
         self.btn_copy.pack(side=tk.LEFT, padx=4)
 
-        self.btn_toggle_read = ttk.Button(actions, text="标为已读", command=self._toggle_current_read)
+        self.btn_toggle_read = ttk.Button(actions, text=tr("right.mark_read"), command=self._toggle_current_read)
         self.btn_toggle_read.pack(side=tk.LEFT, padx=4)
 
         # ---- 分隔线 ----
@@ -532,7 +538,7 @@ class RSSReaderGUI:
             if feed_url in self.fetcher.failures:
                 self.feeds_listbox.itemconfig(i, fg='#c0392b')
 
-        self.feed_count_var.set(f"{len(self.rss_feeds)} 个源")
+        self.feed_count_var.set(tr("left.feed_count", n=len(self.rss_feeds)))
 
         # 刷新后保持选中的源
         if self.current_source:
@@ -578,11 +584,11 @@ class RSSReaderGUI:
             return
 
         if not self.rss_feeds:
-            self.status_var.set("请先添加 RSS 源")
+            self.status_var.set(tr("status.no_feeds"))
             return
 
         # 任何时候都不自动采集：缓存失效只提示，由用户点刷新
-        self.status_var.set("暂无缓存，请点击刷新按钮更新 RSS")
+        self.status_var.set(tr("status.no_cache"))
 
     def _on_days_change(self, event=None):
         try:
@@ -627,7 +633,49 @@ class RSSReaderGUI:
         self.fetcher.cache_ttl = self.cache_hours * 3600
         # 用新 TTL 重新评估缓存：有效则直接加载，否则只提示，不自动采集
         if not self._load_from_cache():
-            self.status_var.set("缓存时间已过，请点击刷新按钮更新 RSS")
+            self.status_var.set(tr("status.cache_expired"))
+
+    def _on_language_change(self, event=None):
+        """切换语言 —— 保存 config 后重建整个 UI（菜单 + 工具栏 + 三栏）"""
+        # 从下拉框的显示名反查语言代码
+        selected = self.lang_var.get()
+        target_lang = None
+        for code, name in DISPLAY_NAMES.items():
+            if name == selected:
+                target_lang = code
+                break
+        if target_lang is None or target_lang == get_current_lang():
+            return
+
+        # 保留当前搜索关键词（重建工具栏会新建 search_var，否则搜索会被静默清空）
+        keyword = self.search_var.get()
+
+        set_language(target_lang)
+        self.config['language'] = target_lang
+        # 保存到 config.json —— 下次启动自动应用
+        # （save_config 里已经写了 language 字段）
+        self.save_config()
+
+        # 刷新窗口标题
+        self.root.title(tr("about.app_name"))
+
+        # 重建菜单（Menu 不支持直接改 label，只能重建）
+        for c in self.root.winfo_children():
+            c.destroy()
+        self.root.config(menu=None)
+        self._build_ui()
+        self._build_menu()
+        # 菜单被重建后，协议需要重新绑
+        self.root.protocol('WM_DELETE_WINDOW', self._on_close)
+
+        # 重绘文章列表与源列表（时间格式会变）
+        self._load_feeds_list()
+        if keyword:
+            self.search_var.set(keyword)
+        self._display_articles()
+        # 如果右栏有选中文章，重新渲染详情（时间格式也会变）
+        if self.selected_index is not None and 0 <= self.selected_index < len(self.articles):
+            self._show_detail_for_index(self.selected_index)
 
     def _load_from_cache(self):
         """尝试从缓存加载文章；成功返回 True。缓存不存在/过期/配置不符返回 False（不自动采集）"""
@@ -640,7 +688,7 @@ class RSSReaderGUI:
         fetched = info['fetched_at'].strftime('%H:%M')
         expires = info['expires_at'].strftime('%H:%M')
         self.status_var.set(
-            f"已加载缓存 {len(self.articles)} 篇（采集于 {fetched}，{expires} 失效）"
+            tr("status.loaded_cache", n=len(self.articles), fetched=fetched, expires=expires)
         )
         return True
 
@@ -656,10 +704,10 @@ class RSSReaderGUI:
         """只刷新选中的一个源"""
         sel = self.feeds_listbox.curselection()
         if not sel:
-            self.status_var.set("请先在左侧选择一个源")
+            self.status_var.set(tr("status.select_feed_first"))
             return
         feed_url = self.feeds_display[sel[0]][1]
-        self.status_var.set(f"正在刷新: {get_domain(feed_url)}...")
+        self.status_var.set(tr("status.refreshing_one", feed=get_domain(feed_url)))
         t = threading.Thread(target=self._single_fetch_worker, args=(feed_url,), daemon=True)
         t.start()
 
@@ -668,12 +716,12 @@ class RSSReaderGUI:
             articles = self.fetcher.fetch_single_feed(feed_url)
             self._safe_after(lambda: self._merge_single_feed(articles, feed_url))
         except Exception as e:
-            self._safe_after(lambda: messagebox.showerror("错误", f"刷新失败: {e}"))
+            self._safe_after(lambda: messagebox.showerror(tr("dlg.error"), tr("dlg.refresh_fail", e=e)))
 
     def _merge_single_feed(self, articles, feed_url):
         """单源刷新结果合并进列表并重写缓存"""
         if articles is None:
-            self.status_var.set(f"刷新失败: {get_domain(feed_url)}")
+            self.status_var.set(tr("status.refresh_fail", feed=get_domain(feed_url)))
             self._load_feeds_list()  # 标红
             return
         existing = {a.get('link') for a in self.articles}
@@ -684,13 +732,13 @@ class RSSReaderGUI:
             save_article_cache(self.articles, self.rss_feeds)
         self._load_feeds_list()
         self._display_articles()
-        self.status_var.set(f"已刷新 {get_domain(feed_url)}：新增 {len(new_ones)} 篇")
+        self.status_var.set(tr("status.refresh_one_done", feed=get_domain(feed_url), n=len(new_ones)))
 
     def _show_failure_log(self):
         """查阅采集失败记录（源、错误信息、失败时间、连续次数）"""
         failures = self.fetcher.failures
         dialog = tk.Toplevel(self.root)
-        dialog.title("采集失败记录")
+        dialog.title(tr("dlg.failure_log_title"))
         dialog.geometry("720x420")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -698,7 +746,7 @@ class RSSReaderGUI:
         if not failures:
             text = scrolledtext.ScrolledText(dialog, wrap=tk.WORD, padx=10, pady=10)
             text.pack(fill=tk.BOTH, expand=True)
-            text.insert("1.0", "暂无采集失败记录")
+            text.insert("1.0", tr("dlg.no_failure_records"))
             text.config(state=tk.DISABLED)
         else:
             rows = []
@@ -714,26 +762,27 @@ class RSSReaderGUI:
             text.insert("1.0", '\n'.join(rows))
             text.config(state=tk.DISABLED)
 
-        ttk.Button(dialog, text="关闭", command=dialog.destroy).pack(pady=(0, 10))
+        ttk.Button(dialog, text=tr("about.close"), command=dialog.destroy).pack(pady=(0, 10))
 
     def _clear_read_marks(self):
         """清空已读标记（read_set 无限增长的清理入口）"""
         if not self.read_set:
-            self.status_var.set("没有已读标记可清除")
+            self.status_var.set(tr("dlg.no_read_marks"))
             return
-        if messagebox.askyesno("清除已读标记", "确定清除全部已读标记？\n所有文章将重新显示为未读。"):
+        if messagebox.askyesno(tr("dlg.clear_read_title"), tr("dlg.clear_read_confirm")):
             self.read_set.clear()
             save_read_links(self.read_set)
             self._load_feeds_list()
             self._display_articles()
-            self.status_var.set("已清除全部已读标记")
+            self.status_var.set(tr("dlg.cleared_read"))
 
-    def _start_fetch(self, message="正在获取文章..."):
+    def _start_fetch(self, message=None):
+        message = message or tr("status.fetching")
         if self.is_fetching:
-            messagebox.showwarning("警告", "正在获取文章，请稍候...")
+            messagebox.showwarning(tr("dlg.warning"), tr("status.fetching_please_wait"))
             return
         if not self.rss_feeds:
-            messagebox.showwarning("警告", "请先添加 RSS 源")
+            messagebox.showwarning(tr("dlg.warning"), tr("status.no_feeds"))
             return
 
         self.is_fetching = True
@@ -757,7 +806,7 @@ class RSSReaderGUI:
                 if status in ('processing', 'completed'):
                     self._safe_after(lambda f=feed_url, p=progress: self._update_progress(p, f))
                 elif status == 'error':
-                    self._safe_after(lambda f=feed_url: self.status_var.set(f"错误: {f}"))
+                    self._safe_after(lambda f=feed_url: self.status_var.set(tr("dlg.error") + ": " + f))
 
             # 批次回调：每完成一个源就调一次。注意：在 worker 线程里触发，必须 after 回主线程。
             #   batch          —— 这个源采到的文章列表（__all_done__ 时为空列表）
@@ -776,7 +825,7 @@ class RSSReaderGUI:
             _ = self.fetcher.fetch_all_articles(force=True)
             # fetch_all_articles 内部已触发 batch 回调和最终排序，这里不再手动赋值
         except Exception as e:
-            self._safe_after(lambda: messagebox.showerror("错误", f"获取文章失败: {e}"))
+            self._safe_after(lambda: messagebox.showerror(tr("dlg.error"), tr("dlg.fetch_fail", e=e)))
         finally:
             self.is_fetching = False
             self._safe_after(lambda: self.refresh_btn.config(state=tk.NORMAL))
@@ -814,15 +863,15 @@ class RSSReaderGUI:
         self.root.update_idletasks()
 
     def _update_progress(self, progress, feed_url):
-        self.status_var.set(f"正在获取: {get_domain(feed_url)} ({progress:.0f}%)")
+        self.status_var.set(tr("status.fetching_one", feed=get_domain(feed_url), pct=progress))
 
     def _refresh_after_fetch(self):
         self._load_feeds_list()
         self._display_articles()
-        parts = [f"获取完成：{len(self.articles)} 篇"]
+        parts = [tr("status.fetch_done", n=len(self.articles))]
         failed = self.fetcher.failures
         if failed:
-            parts.append(f"{len(failed)} 个源采集失败（已标红，菜单可查详情）")
+            parts.append(tr("status.sources_failed", n=len(failed)))
         self.status_var.set(" | ".join(parts))
         # 右栏保持原来的预览项（如果筛选结果里还存在的话）
         if self.selected_index is not None:
@@ -857,7 +906,7 @@ class RSSReaderGUI:
             items.append((idx, article))
 
         for idx, article in items:
-            title = article.get('title', '') or '(无标题)'
+            title = article.get('title', '') or tr("empty.no_title")
             source = article.get('source', '')
             time_str = format_time(article.get('published', ''))
             link = article.get('link', '')
@@ -873,14 +922,14 @@ class RSSReaderGUI:
         parts = []
         if self.current_source:
             parts.append(self.current_source)
-        parts.append(f"{len(items)} 篇文章")
+        parts.append(tr("status.articles_count", n=len(items)))
         if keyword:
-            parts.append(f"搜索: '{keyword}'")
-        parts.append(f"{unread_total} 篇未读")
+            parts.append(tr("status.search", kw=keyword))
+        parts.append(tr("status.unread_count", n=unread_total))
         # 扩大天数后，缓存数据可能未覆盖整个时间范围（忽略日期无法解析的文章）
         finite = [a.get('ts') for a in self.articles if a.get('ts') != float('-inf')]
         if finite and min(finite) > cutoff_ts:
-            parts.append("数据未覆盖整个时间范围，点刷新获取更多")
+            parts.append(tr("status.data_incomplete"))
         self.status_var.set(" | ".join(parts))
 
         # 如果之前选中的文章现在不存在了，清除右栏
@@ -925,7 +974,7 @@ class RSSReaderGUI:
         link = article.get('link', '')
         if link:
             webbrowser.open(link)
-            self.status_var.set(f"已在浏览器打开: {article.get('title', '')[:50]}")
+            self.status_var.set(tr("status.opened_in_browser", title=article.get('title', '')[:50]))
 
     def _schedule_read_save(self):
         """已读写盘防抖：2 秒内的新增已读合并成一次写盘"""
@@ -946,7 +995,7 @@ class RSSReaderGUI:
             return
 
         article = self.articles[idx]
-        title = article.get('title', '') or '(无标题)'
+        title = article.get('title', '') or tr("empty.no_title")
         source = article.get('source', '')
         published = article.get('published', '')
         link = article.get('link', '')
@@ -958,11 +1007,11 @@ class RSSReaderGUI:
         self.detail_title_var.set(title)
         meta_parts = [p for p in (source, time_str) if p]
         self.detail_meta_var.set('  ·  '.join(meta_parts))
-        self.detail_url_var.set(link or '(无链接)')
+        self.detail_url_var.set(link or tr("empty.no_link"))
 
         # 按钮状态
         is_read = link in self.read_set
-        self.btn_toggle_read.config(text=('标为未读' if is_read else '标为已读'))
+        self.btn_toggle_read.config(text=(tr("right.mark_unread") if is_read else tr("right.mark_read")))
         self.btn_open.config(state=(tk.NORMAL if link else tk.DISABLED))
         self.btn_copy.config(state=(tk.NORMAL if link else tk.DISABLED))
 
@@ -971,12 +1020,12 @@ class RSSReaderGUI:
         self.body_text.delete('1.0', tk.END)
 
         if not body_text:
-            self.body_text.insert(tk.END, "\n这篇文章没有提供正文或摘要。\n\n点「在浏览器打开」可以直接看原网页。", 'empty')
+            self.body_text.insert(tk.END, tr("empty.no_body"), 'empty')
         else:
             # 截断过长内容（超过 20000 字符避免渲染卡顿）
             MAX_CHARS = 20000
             if len(body_text) > MAX_CHARS:
-                body_text = body_text[:MAX_CHARS] + "\n\n……（正文过长，已截断；完整内容请在浏览器打开）"
+                body_text = body_text[:MAX_CHARS] + tr("empty.body_truncated")
             self.body_text.insert(tk.END, body_text)
 
         self.body_text.config(state=tk.DISABLED)
@@ -986,13 +1035,13 @@ class RSSReaderGUI:
         self.detail_title_var.set("")
         self.detail_meta_var.set("")
         self.detail_url_var.set("")
-        self.btn_toggle_read.config(text="标为已读")
+        self.btn_toggle_read.config(text=tr("right.mark_read"))
         self.btn_open.config(state=tk.DISABLED)
         self.btn_copy.config(state=tk.DISABLED)
 
         self.body_text.config(state=tk.NORMAL)
         self.body_text.delete('1.0', tk.END)
-        self.body_text.insert(tk.END, "\n\n\n  ◇ 点击中间栏的文章标题\n  在右侧预览 RSS 摘要与正文\n\n\n  双击文章可以在浏览器打开原网页", 'empty')
+        self.body_text.insert(tk.END, tr("empty.detail_placeholder"), 'empty')
         self.body_text.config(state=tk.DISABLED)
 
     # ------------------------------------------------------------------
@@ -1022,8 +1071,8 @@ class RSSReaderGUI:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(link)
-        self.status_var.set("地址已复制到剪贴板")
-        self.root.after(2000, lambda: self.status_var.set("就绪"))
+        self.status_var.set(tr("status.copied"))
+        self.root.after(2000, lambda: self.status_var.set(tr("status.ready")))
 
     def _toggle_current_read(self):
         article = self._get_current_article()
@@ -1038,7 +1087,7 @@ class RSSReaderGUI:
 
         # 更新右栏按钮和左栏 tag
         is_read = link in self.read_set
-        self.btn_toggle_read.config(text=('标为未读' if is_read else '标为已读'))
+        self.btn_toggle_read.config(text=(tr("right.mark_unread") if is_read else tr("right.mark_read")))
         sel = self.articles_tree.selection()
         if sel:
             self.articles_tree.item(sel[0], tags=('read',) if is_read else ('new',))
@@ -1053,13 +1102,14 @@ class RSSReaderGUI:
             'max_workers': self.max_workers,
             'request_timeout': self.request_timeout,
             'cache_ttl_hours': self.cache_hours,
+            'language': get_current_lang(),
         }
         if not save_config(config):
-            messagebox.showerror("错误", "保存配置失败")
+            messagebox.showerror(tr("dlg.error"), tr("dlg.save_config_fail"))
 
     def _add_feed(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("添加 RSS 源")
+        dialog.title(tr("dlg.add_feed_title"))
         dialog.geometry("480x300")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -1067,7 +1117,7 @@ class RSSReaderGUI:
         frame = ttk.Frame(dialog, padding="10")
         frame.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(frame, text="每行一个 RSS 源，也可以用英文/中文逗号分隔：").pack(anchor=tk.W, pady=(0, 5))
+        ttk.Label(frame, text=tr("dlg.add_feed_hint")).pack(anchor=tk.W, pady=(0, 5))
 
         text = scrolledtext.ScrolledText(frame, height=10, wrap=tk.NONE)
         text.pack(fill=tk.BOTH, expand=True)
@@ -1086,8 +1136,8 @@ class RSSReaderGUI:
 
         btn_frame = ttk.Frame(frame)
         btn_frame.pack(fill=tk.X, pady=(10, 0))
-        ttk.Button(btn_frame, text="取消", command=dialog.destroy).pack(side=tk.RIGHT, padx=(5, 0))
-        ttk.Button(btn_frame, text="添加", command=confirm).pack(side=tk.RIGHT)
+        ttk.Button(btn_frame, text=tr("dlg.cancel"), command=dialog.destroy).pack(side=tk.RIGHT, padx=(5, 0))
+        ttk.Button(btn_frame, text=tr("dlg.add"), command=confirm).pack(side=tk.RIGHT)
 
         text.focus_set()
         dialog.wait_window()

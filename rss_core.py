@@ -9,6 +9,9 @@ from email.utils import parsedate_to_datetime
 import re
 import threading
 
+# 国际化翻译
+from i18n import tr, init as i18n_init
+
 
 CACHE_FILE = '.rss_cache.json'
 CACHE_TTL = 3600  # 采集缓存有效期（秒）
@@ -33,23 +36,29 @@ def load_config():
         'max_workers': 5,
         'request_timeout': 15,
         'cache_ttl_hours': 1,
+        'language': 'auto',
     }
     
     if os.path.exists(config_path):
         try:
             with open(config_path, 'r', encoding='utf-8') as f:
                 config = json.load(f)
-            # 合并默认配置和用户配置
+            # 合并默认配置和用户配置（新字段对老配置也生效）
             final_config = default_config.copy()
             final_config.update(config)
+            # 初始化国际化（让后续所有 tr() 都使用 config 里的语言）
+            i18n_init(final_config)
             return final_config
         except Exception as e:
-            print(f"配置文件加载失败: {str(e)}，使用默认配置")
+            # 初始化 i18n 失败时也先用系统语言，避免 tr() 崩
+            i18n_init()
+            print(tr("core.config_load_fail", e=str(e)))
             return default_config
     else:
         # 首次运行：创建 config.json（默认订阅源含作者博客），运行时数据文件按需生成
+        i18n_init(default_config)
         save_config(default_config)
-        print("首次运行：已创建 config.json（含作者订阅源），运行时数据文件将在使用中生成")
+        print(tr("core.first_run"))
         return default_config
 
 
@@ -60,7 +69,7 @@ def save_config(config):
             json.dump(config, f, indent=2, ensure_ascii=False)
         return True
     except Exception as e:
-        print(f"保存配置失败: {str(e)}")
+        print(tr("core.save_config_fail", e=str(e)))
         return False
 
 
@@ -109,7 +118,7 @@ def save_article_cache(articles, feeds):
                     'articles': articles
                 }, f, ensure_ascii=False)
     except Exception as e:
-        print(f"保存采集缓存失败: {str(e)}")
+        print(tr("core.save_cache_fail", e=str(e)))
 
 
 def load_read_links():
@@ -130,7 +139,7 @@ def save_read_links(links):
         with open(READ_FILE, 'w', encoding='utf-8') as f:
             json.dump(sorted(links), f, ensure_ascii=False)
     except Exception as e:
-        print(f"保存已读状态失败: {str(e)}")
+        print(tr("core.save_read_fail", e=str(e)))
 
 
 def load_failures():
@@ -158,7 +167,7 @@ def save_failures(failures):
             with open(FAILURE_FILE, 'w', encoding='utf-8') as f:
                 json.dump(ordered, f, indent=2, ensure_ascii=False)
     except Exception as e:
-        print(f"保存失败记录出错: {str(e)}")
+        print(tr("core.save_failures_fail", e=str(e)))
 
 
 def get_domain(url):
@@ -226,14 +235,14 @@ def format_time(published_str):
             if days > 0:
                 if days >= 7:
                     weeks = days // 7
-                    return f"{weeks}周前"
-                return f"{days}天前"
+                    return tr("time.weeks_ago", n=weeks)
+                return tr("time.days_ago", n=days)
             elif hours > 0:
-                return f"{hours}小时前"
+                return tr("time.hours_ago", n=hours)
             elif minutes > 0:
-                return f"{minutes}分钟前"
+                return tr("time.minutes_ago", n=minutes)
             else:
-                return "刚刚"
+                return tr("time.just_now")
         except:
             pass
     
@@ -363,7 +372,7 @@ class RSSFetcher:
         # 用子线程 join 兜底，保证单个源最多占 hard_deadline 秒，不拖累整体进度
         worker.join(hard_deadline)
         if worker.is_alive():
-            error = f"采集超时（>{hard_deadline}s）"
+            error = tr("core.timeout_error", n=hard_deadline)
             articles = None
         else:
             articles = result.get('articles')
@@ -382,7 +391,7 @@ class RSSFetcher:
     def _record_failure(self, feed_url, error):
         """记录一次采集失败（落盘）；同时更新内存里的 failed_feeds 供 GUI 标红"""
         if not error:
-            error = '未知错误'
+            error = tr("core.unknown_error")
         record = self.failures.get(feed_url)
         if record:
             record['error'] = error
@@ -455,9 +464,9 @@ class RSSFetcher:
                         articles.append(article)
             
         except requests.RequestException as e:
-            return None, f"网络错误: {str(e)[:120]}"
+            return None, tr("core.network_error", e=str(e)[:120])
         except Exception as e:
-            return None, f"解析出错: {str(e)[:120]}"
+            return None, tr("core.parse_error", e=str(e)[:120])
 
         return articles, ''
     
@@ -485,14 +494,14 @@ class RSSFetcher:
             cached_articles = load_article_cache(self.rss_feeds, self.cache_ttl)
             if cached_articles is not None:
                 self.used_cache = True
-                print("一小时内已采集过，直接使用本地缓存（如需强制刷新请点刷新按钮）")
+                print(tr("core.cache_hit"))
                 # 缓存命中也触发一次 batch_callback，让 GUI 复用增量刷新路径
                 if self.batch_callback:
                     try:
                         self.batch_callback(cached_articles, len(cached_articles), '__cache__')
                         self.batch_callback([], len(cached_articles), '__all_done__')
                     except Exception as e:
-                        print(f"batch_callback(cache) 出错（忽略）: {str(e)}")
+                        print(tr("core.batch_callback_cache_fail", e=str(e)))
                 return cached_articles
         
         self.used_cache = False
@@ -517,7 +526,7 @@ class RSSFetcher:
                 try:
                     feed_articles = future.result()
                 except Exception as e:
-                    print(f"处理 {feed_url} 的结果时出错：{str(e)}")
+                    print(tr("core.process_feed_fail", feed=feed_url, e=str(e)))
                     feed_articles = None
 
                 if feed_articles is not None:
@@ -529,7 +538,7 @@ class RSSFetcher:
                         try:
                             self.batch_callback(feed_articles, len(articles), feed_url)
                         except Exception as e:
-                            print(f"batch_callback 出错（忽略）: {str(e)}")
+                            print(tr("core.batch_callback_fail", e=str(e)))
 
                 progress = (completed_feeds / total_feeds) * 100
                 self._update_progress(feed_url,
@@ -541,7 +550,7 @@ class RSSFetcher:
             try:
                 self.batch_callback([], len(articles), '__all_done__')
             except Exception as e:
-                print(f"batch_callback final 出错（忽略）: {str(e)}")
+                print(tr("core.batch_callback_fail", e=str(e)))
 
         # 按发布时间降序排序（最新的在前）；文章入库时已预解析时间戳
         articles.sort(key=lambda a: a.get('ts', float('-inf')), reverse=True)
