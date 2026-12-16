@@ -19,6 +19,10 @@ READ_FILE = '.rss_read.json'  # 已读文章链接
 FAILURE_FILE = '.rss_failures.json'  # 采集失败记录（源 -> 错误详情）
 COLLECTION_DAYS = 7  # 采集时间窗（固定保留 7 天，与显示天数无关）
 
+APP_VERSION = '1.0.0'  # 本地版本号，与 GitHub Release tag 对齐
+RELEASES_API = ('https://api.github.com/repos/'
+                'bosichong/python_rss_subscription/releases/latest')
+
 # 部分站点对 python-requests 默认 UA 返回 403/限流，统一用浏览器 UA
 USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
               '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
@@ -168,6 +172,33 @@ def save_failures(failures):
                 json.dump(ordered, f, indent=2, ensure_ascii=False)
     except Exception as e:
         print(tr("core.save_failures_fail", e=str(e)))
+
+
+def check_for_update(timeout=5):
+    """查询 GitHub 最新 Release。
+
+    Returns:
+        dict: 有新版本 {'version', 'body', 'url'}；
+        None: 已是最新版本；
+        'error': 网络失败（手动检查时如实反馈，不自动打扰）
+    """
+    try:
+        resp = requests.get(RELEASES_API, timeout=timeout, headers=HEADERS)
+        if resp.status_code == 404:
+            return None  # 仓库尚无任何 Release，视为已是最新
+        resp.raise_for_status()
+        data = resp.json()
+        tag = (data.get('tag_name') or '').lstrip('v')
+        if not tag:
+            return None
+        latest = tuple(int(p) for p in tag.split('.') if p.isdigit())
+        current = tuple(int(p) for p in APP_VERSION.split('.'))
+        if latest <= current:
+            return None
+        return {'version': tag, 'body': data.get('body') or '',
+                'url': data.get('html_url') or RELEASES_API}
+    except Exception:
+        return 'error'
 
 
 def get_domain(url):

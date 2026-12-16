@@ -4,8 +4,6 @@
 
 An RSS subscription reader (GUI) written in Python with the feedparser module.
 
-**English** | [Deutsch](readme_de.md) | [Español](readme_es.md) | [Français](readme_fr.md) | [Italiano](readme_it.md) | [日本語](readme_ja.md) | [한국어](readme_ko.md) | [Português](readme_pt.md) | [Tiếng Việt](readme_vi.md) | [简体中文](readme_zh.md) | [繁體中文](readme_zh_TW.md)
-
 ## Features
 
 - Subscribe to multiple RSS feeds
@@ -31,20 +29,6 @@ An RSS subscription reader (GUI) written in Python with the feedparser module.
 ## Internationalization (i18n)
 
 Out of the box, the UI supports 11 languages, switchable from the toolbar dropdown. The language is auto-detected from your system locale on first run and saved in `config.json` (the `language` field).
-
-| Language | Documentation |
-|---|---|
-| Deutsch (`de_DE`) | [Deutsch](readme_de.md) |
-| English (`en_US`) | [English](readme.md) (this document) |
-| Español (`es_ES`) | [Español](readme_es.md) |
-| Français (`fr_FR`) | [Français](readme_fr.md) |
-| Italiano (`it_IT`) | [Italiano](readme_it.md) |
-| 日本語 (`ja_JP`) | [日本語](readme_ja.md) |
-| 한국어 (`ko_KR`) | [한국어](readme_ko.md) |
-| Português (`pt_BR`) | [Português](readme_pt.md) |
-| Tiếng Việt (`vi_VN`) | [Tiếng Việt](readme_vi.md) |
-| 简体中文 (`zh_CN`) | [简体中文](readme_zh.md) |
-| 繁體中文 (`zh_TW`) | [繁體中文](readme_zh_TW.md) |
 
 Missing translation keys fall back to Simplified Chinese, then English, so partial translations never crash the app. New translations are welcome — see Contributing below.
 
@@ -128,17 +112,7 @@ Or just double-click a launcher script (auto-switches to the project directory, 
 ├── gui.webp          # Screenshot
 ├── rss.png           # App icon
 ├── zs.jpg            # Donation code (original image; also embedded as base64 in gui.py, not needed at runtime)
-├── readme.md         # This document (English, default)
-├── readme_zh.md      # Documentation in Simplified Chinese
-├── readme_zh_TW.md   # Documentation in Traditional Chinese
-├── readme_ja.md      # Documentation in Japanese
-├── readme_ko.md      # Documentation in Korean
-├── readme_es.md      # Documentation in Spanish
-├── readme_pt.md      # Documentation in Portuguese
-├── readme_fr.md      # Documentation in French
-├── readme_de.md      # Documentation in German
-├── readme_it.md      # Documentation in Italian
-└── readme_vi.md      # Documentation in Vietnamese
+└── readme.md         # This document (English)
 ```
 
 ## Dependencies

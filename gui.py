@@ -8,7 +8,7 @@ import webbrowser
 from html.parser import HTMLParser
 from rss_core import (load_config, save_config, RSSFetcher, format_time, get_domain,
                       load_read_links, save_read_links, get_cache_info, published_timestamp,
-                      save_article_cache)
+                      save_article_cache, check_for_update)
 from i18n import tr, set_language, get_current_lang, SUPPORTED_LANGS, DISPLAY_NAMES
 
 
@@ -210,8 +210,40 @@ class RSSReaderGUI:
                 tk.Label(dialog, text=line, font=('Arial', 10), fg='#333',
                          justify=tk.LEFT).pack(padx=24)
 
+        ttk.Button(dialog, text=tr("about.check_update"), command=self._check_update).pack(pady=(18, 0))
         ttk.Button(dialog, text=tr("about.view_donation"), command=self._show_donation).pack(pady=18)
         dialog.wait_window()
+
+    def _check_update(self):
+        """手动检查更新：后台线程查 GitHub Release，结果弹窗展示"""
+        t = threading.Thread(target=self._check_update_worker, daemon=True)
+        t.start()
+
+    def _check_update_worker(self):
+        info = check_for_update()
+        self._safe_after(lambda: self._show_update_result(info))
+
+    def _show_update_result(self, info):
+        if info == 'error':
+            messagebox.showerror(tr("about.title"), tr("dlg.update_check_fail"))
+            return
+        if info is None:
+            messagebox.showinfo(tr("about.title"), tr("dlg.update_latest"))
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title(tr("dlg.update_found", v=info['version']))
+        win.geometry("520x420")
+        win.transient(self.root)
+        win.grab_set()
+
+        tk.Label(win, text=tr("dlg.update_found", v=info['version']),
+                font=('Arial', 13, 'bold')).pack(pady=(18, 6))
+        body = info['body'].strip() or tr("dlg.update_body_empty")
+        tk.Label(win, text=body, font=('Arial', 10), fg='#333',
+                 justify=tk.LEFT, wraplength=480).pack(padx=20, fill=tk.X)
+        ttk.Button(win, text=tr("dlg.open_release"),
+                   command=lambda: webbrowser.open(info['url'])).pack(pady=(14, 18))
 
     def _show_donation(self):
         """弹出窗口显示赞赏图（base64 内嵌，无外部文件依赖）"""
@@ -366,10 +398,14 @@ class RSSReaderGUI:
         header = ttk.Label(parent, text=tr("left.blogs"), font=('Arial', 10, 'bold'))
         header.pack(anchor=tk.W, pady=(0, 4))
 
-        # "显示全部" 入口按钮（样式与工具栏刷新按钮一致）
-        self.all_btn = ttk.Button(parent, text=tr("left.show_all"))
-        self.all_btn.pack(fill=tk.X, pady=(0, 4))
+        # "显示全部" + "刷新此源" 按钮行
+        btn_row = ttk.Frame(parent)
+        btn_row.pack(fill=tk.X, pady=(0, 4))
+        self.all_btn = ttk.Button(btn_row, text=tr("left.show_all"))
+        self.all_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 2))
         self.all_btn.bind('<Button-1>', lambda e: self._show_all_articles())
+        self.btn_refresh_feed = ttk.Button(btn_row, text=tr("left.refresh_feed"), command=self._refresh_single_feed)
+        self.btn_refresh_feed.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
 
         # RSS 源列表
         list_container = ttk.Frame(parent)
@@ -390,8 +426,7 @@ class RSSReaderGUI:
         btns.pack(fill=tk.X, pady=(6, 0))
         ttk.Button(btns, text=tr("left.add"), command=self._add_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 2))
         ttk.Button(btns, text=tr("left.delete"), command=self._remove_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
-        self.btn_refresh_feed = ttk.Button(btns, text=tr("left.refresh_feed"), command=self._refresh_single_feed)
-        self.btn_refresh_feed.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
+        ttk.Button(btns, text=tr("left.edit"), command=self._edit_feed).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
 
         # 源数量
         self.feed_count_var = tk.StringVar(value=tr("left.feed_count", n=0))
@@ -1152,6 +1187,46 @@ class RSSReaderGUI:
         self._load_feeds_list()
         self.save_config()
         self._reset_filter()
+
+    def _edit_feed(self):
+        sel = self.feeds_listbox.curselection()
+        if not sel:
+            return
+        display_idx = sel[0]
+        orig_idx, old_url = self.feeds_display[display_idx]
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title(tr("dlg.edit_feed_title"))
+        dialog.geometry("480x200")
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        frame = ttk.Frame(dialog, padding="10")
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        ttk.Label(frame, text=tr("dlg.edit_feed_hint")).pack(anchor=tk.W, pady=(0, 5))
+
+        text = scrolledtext.ScrolledText(frame, height=5, wrap=tk.NONE)
+        text.pack(fill=tk.BOTH, expand=True)
+        text.insert("1.0", old_url)
+
+        def confirm():
+            new_url = text.get("1.0", tk.END).strip()
+            if not new_url:
+                return
+            self.rss_feeds[orig_idx] = new_url
+            dialog.destroy()
+            self._load_feeds_list()
+            self.save_config()
+            self._reset_filter()
+
+        btn_frame = ttk.Frame(frame)
+        btn_frame.pack(fill=tk.X, pady=(10, 0))
+        ttk.Button(btn_frame, text=tr("dlg.cancel"), command=dialog.destroy).pack(side=tk.RIGHT, padx=(5, 0))
+        ttk.Button(btn_frame, text=tr("dlg.save"), command=confirm).pack(side=tk.RIGHT)
+
+        text.focus_set()
+        dialog.wait_window()
 
 
 def main():
